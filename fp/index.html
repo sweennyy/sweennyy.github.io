@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<style id="pageCss">@page{size:A4 landscape;margin:0}</style>
+<title>Flight Planner</title>
+<style>
+:root{
+  --page:#f9f9f7; --surface:#fcfcfb; --ink:#1a1a19; --muted:#7d7b75; --line:#e2e0da;
+  --accent:#175f80; --crit:#d03b3b; --warn:#b07a00; --good:#006300;
+  --field:#ffffff;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page:#0d0d0d; --surface:#1a1a19; --ink:#ecebe6; --muted:#9a978f; --line:#2e2d2a;
+    --accent:#5fa8c9; --crit:#ef6a6a; --warn:#fab219; --good:#0ca30c;
+    --field:#121211;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--ink);
+  font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- app shell ---------- */
+.bar{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:5}
+.bar h1{font-size:15px;margin:0;font-weight:650;letter-spacing:.02em}
+.bar .spacer{flex:1}
+.badge{font-size:12px;padding:2px 8px;border-radius:3px;border:1px solid var(--line);color:var(--muted)}
+.badge.bad{color:var(--crit);border-color:var(--crit);font-weight:600}
+button{font:inherit;font-size:13px;padding:6px 12px;border-radius:4px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:background 100ms}
+button:hover{background:var(--line)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.1)}
+.layout{display:grid;grid-template-columns:400px 1fr;gap:0;min-height:calc(100vh - 47px)}
+.controls{border-right:1px solid var(--line);padding:14px 18px 40px;background:var(--surface);overflow:auto}
+.controls h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:18px 0 8px;font-weight:600}
+.controls h2:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:repeat(var(--n,2),1fr);gap:8px;margin-bottom:8px}
+label{display:block;font-size:12px;color:var(--muted)}
+label > input,label > select,label > textarea{margin-top:3px}
+input,select,textarea{width:100%;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--field);color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+textarea{resize:vertical;min-height:54px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.hint{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.msg{font-size:12.5px;margin:4px 0 8px;padding:6px 8px;border-radius:4px;border-left:3px solid var(--line);background:var(--page)}
+.msg.err{border-left-color:var(--crit);color:var(--crit)}
+.msg.ok{border-left-color:var(--good)}
+.msg.warn{border-left-color:var(--warn)}
+.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.check{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink)}
+.check input{width:auto;margin:0}
+details{margin-top:6px}
+summary{cursor:pointer;font-size:13px;color:var(--accent)}
+table.db{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+table.db td,table.db th{padding:2px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.db th{color:var(--muted);font-weight:600}
+
+.preview{padding:24px;display:flex;justify-content:center;align-items:flex-start;overflow:auto}
+
+/* ---------- the A5 kneeboard ---------- */
+.sheet{width:148mm;height:210mm;padding:5mm;background:#fff;color:#111;
+  display:grid;grid-template-rows:auto 1fr;gap:2.5mm;
+  font:8.5pt/1.25 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet .box{border:0.35mm solid #111;padding:1.6mm 2mm;position:relative;min-width:0}
+.sheet .lbl{font-size:6.2pt;text-transform:uppercase;letter-spacing:.06em;color:#555;font-weight:600}
+.s-top{display:grid;grid-template-columns:1fr 25mm 31mm;grid-template-rows:auto 1fr;margin:0}
+.s-top .box{margin:-0.175mm}
+.s-id{grid-column:1;grid-row:1;display:flex;gap:4mm;align-items:baseline}
+.s-id .cs{font-size:15pt;font-weight:700;letter-spacing:.02em}
+.s-id .dt{font-size:11pt}
+.s-route{grid-column:1;grid-row:2}
+.s-wind{grid-column:2;grid-row:1/3;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5mm}
+.s-wind .w{font-size:12pt;font-weight:700}
+.s-wind .a{font-size:8.5pt}
+.s-wind .src{font-size:5.8pt;color:#555;line-height:1.15}
+.s-chrono{grid-column:3;grid-row:1/3;display:flex;flex-direction:column;gap:1.4mm}
+.s-chrono .ln{display:flex;align-items:flex-end;gap:1.5mm;font-size:7.5pt}
+.s-chrono .ln span.fill{flex:1;border-bottom:0.25mm solid #888;height:5mm}
+.s-chrono .ss{margin-top:auto;font-size:8pt}
+.rt{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:1mm;margin-top:1mm}
+.rt .wp{font-size:11pt;font-weight:650;line-height:1}
+.rt .ar{display:inline-flex;flex-direction:column;align-items:center;margin:0 .8mm;line-height:1}
+.rt .ar .mc{font-size:6.8pt;color:#333;min-height:2.6mm}
+.rt .ar .ln{font-size:10pt}
+.rt-sub{font-size:7.5pt;color:#333;margin-top:1.2mm}
+
+.s-body{display:grid;grid-template-columns:1fr 33mm;grid-template-rows:auto 1fr;min-height:0}
+.s-body .box{margin:-0.175mm}
+.s-legs{grid-column:1;grid-row:1;padding:1mm 1.4mm 1.4mm}
+.s-freq{grid-column:2;grid-row:1/3}
+.s-notes{grid-column:1;grid-row:2;display:flex;flex-direction:column;min-height:0}
+
+table.legs{width:100%;border-collapse:collapse}
+table.legs th{font-size:6pt;text-transform:uppercase;letter-spacing:.05em;color:#555;font-weight:600;text-align:right;padding:.6mm 1mm;border-bottom:0.3mm solid #111}
+table.legs th.l,table.legs td.l{text-align:left}
+table.legs td{padding:1mm 1mm;text-align:right;font-variant-numeric:tabular-nums;border-bottom:0.15mm solid #ccc;white-space:nowrap}
+table.legs td.n{font-size:7pt;color:#444;width:5mm;text-align:center}
+table.legs td.leg{font-size:9.5pt;font-weight:600}
+table.legs td.mc{font-size:9.5pt}
+table.legs td.mh{font-size:12.5pt;font-weight:750}
+table.legs td.t{font-size:12.5pt;font-weight:750}
+table.legs td.sm{font-size:8pt;color:#333}
+table.legs tr.grp td{border-top:0.7mm solid #111}
+table.legs tr.vis td{color:#666;font-size:7.5pt;font-weight:400;font-style:italic}
+table.legs tr.tot td{border-bottom:none;font-size:7.5pt;color:#333;padding-top:1.2mm}
+
+.fq-ad{margin-bottom:2.2mm}
+.fq-ad .h{font-weight:700;font-size:9pt;border-bottom:0.25mm solid #111;margin-bottom:.8mm}
+.fq{display:flex;justify-content:space-between;font-size:8.3pt;line-height:1.5;font-variant-numeric:tabular-nums}
+.fq b{font-weight:500;color:#333;font-size:7pt;letter-spacing:.03em}
+
+.pnotes{white-space:pre-wrap;font-size:8.5pt;margin-bottom:1.5mm}
+.atis{display:grid;grid-template-columns:repeat(6,1fr);gap:1mm;margin-bottom:1mm}
+.atis div{font-size:5.8pt;color:#555;border-bottom:0.25mm solid #888;height:6mm;font-weight:600;letter-spacing:.04em}
+.ruled{flex:1;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 6.2mm,#bbb 6.2mm,#bbb 6.45mm);min-height:10mm}
+
+/* paper: A5, or A4 landscape cut in two A5 halves */
+.paper{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);display:flex;flex:none}
+.paper.a4{width:297mm;height:210mm}
+.paper.a4 .sheet{width:148.5mm;padding:7mm 6mm 6mm 7mm}
+.paper.a4 > .sheet{border-right:0.25mm dashed #aaa}
+.paper.a4 .half2{width:148.5mm;height:210mm}
+.paper.a4 .half2 .sheet{border-right:none;padding:7mm 7mm 6mm 6mm}
+@media screen{.paper.a4{zoom:.8}}
+
+@media print{
+  html,body{background:#fff}
+  .bar,.controls{display:none !important}
+  .layout{display:block}
+  .preview{padding:0;display:block}
+  .paper{box-shadow:none;margin:0;zoom:1}
+}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>Flight Planner</h1>
+  <span class="badge" id="airacBadge"></span>
+  <span class="spacer"></span>
+  <button id="copyRoute" title="Copy the route in eurofpl format">Copy route</button>
+  <select id="paper" style="width:auto" title="Paper">
+    <option value="a4half">A4, one copy (left half)</option>
+    <option value="a4two">A4, two copies</option>
+    <option value="a5">A5</option>
+  </select>
+  <button class="primary" onclick="window.print()">Print</button>
+</div>
+
+<div class="layout">
+<section class="controls">
+
+  <h2>Flight</h2>
+  <div class="row" style="--n:3">
+    <label>Callsign<input id="callsign" autocomplete="off"></label>
+    <label>Date<input id="date" type="date"></label>
+    <label>Off-block (local)<input id="offblock" type="time"></label>
+  </div>
+  <div class="row">
+    <label>Departure<input id="dep" maxlength="4"></label>
+    <label>Destination<input id="dest" maxlength="4"></label>
+  </div>
+
+  <h2>Route</h2>
+  <label>Preset
+    <select id="preset">
+      <option value="">Choose a preset...</option>
+      <option value="DCT EPPOD DCT EPPIK DCT AEPPI DCT EPPIK DCT EPPOD">EPPO, Piła via D and K</option>
+      <option value="DCT EPPOD DCT EPPOX DCT EPLSN DCT AEPLS DCT EPLSN DCT EPPOX">EPPO, Leszno via D, X and N</option>
+    </select>
+  </label>
+  <label style="margin-top:8px">Route, eurofpl format
+    <textarea id="route" rows="2" spellcheck="false"></textarea>
+  </label>
+  <div class="hint">EPPOD = point D of EPPO. AEPPI = operations at EPPI without a full stop. Coordinates such as 5230N01646E also work.</div>
+  <div id="routeMsg"></div>
+
+  <h2>Wind and performance</h2>
+  <div class="row" style="--n:3">
+    <label>Altitude, ft<input id="alt" type="number" step="500" min="0"></label>
+    <label>Speed, kt<input id="ias" type="number" step="1" min="30"></label>
+    <label>Wind, true<input id="wind" placeholder="270/15" autocomplete="off"></label>
+  </div>
+  <div class="inline">
+    <button id="fetchWind">Get model wind</button>
+    <span class="hint" style="margin:0">Open-Meteo, at planned time and altitude</span>
+  </div>
+  <div id="windMsg"></div>
+  <div class="inline">
+    <label class="check"><input type="checkbox" id="useTas"> Convert IAS to TAS</label>
+    <label id="oatWrap" style="display:none;width:110px">OAT at alt, °C<input id="oat" type="number" step="1" placeholder="ISA"></label>
+  </div>
+
+  <h2>Departure runway hint</h2>
+  <label>Paste TAF or METAR for the departure aerodrome
+    <textarea id="taf" rows="2" spellcheck="false" placeholder="TAF EPPO 111130Z 1112/1212 29010KT ..."></textarea>
+  </label>
+  <div class="inline">
+    <a href="#" id="lnkTaf" target="_blank" rel="noopener">TAF</a> ·
+    <a href="#" id="lnkMetar" target="_blank" rel="noopener">METAR</a> ·
+    <a href="https://awiacja.imgw.pl/" target="_blank" rel="noopener">IMGW awiacja</a>
+  </div>
+  <div id="rwyMsg"></div>
+
+  <h2>Notes printed on the sheet</h2>
+  <textarea id="notes" rows="3" placeholder="X↔N MRT reserved A018 11:30-14:30"></textarea>
+
+  <h2>Settings</h2>
+  <div class="row">
+    <label>Magnetic variation, °E<input id="variation" type="number" step="0.5"></label>
+    <div></div>
+  </div>
+  <div class="hint" id="varHint"></div>
+
+  <details>
+    <summary>Points database (check against the AIP)</summary>
+    <div id="dbView"></div>
+  </details>
+  <div class="hint" style="margin-top:14px">Settings stay in this browser. The AIP data lives in this file.</div>
+</section>
+
+<section class="preview">
+ <div class="paper" id="paperBox">
+  <div class="sheet" id="sheet">
+    <div class="s-top">
+      <div class="box s-id"><span class="cs" id="sCs"></span><span class="dt num" id="sDate"></span></div>
+      <div class="box s-route">
+        <div class="lbl">Route</div>
+        <div class="rt num" id="sRoute"></div>
+        <div class="rt-sub num" id="sRouteSub"></div>
+      </div>
+      <div class="box s-wind">
+        <svg id="sArrow" width="15mm" height="15mm" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
+        <div class="w num" id="sWind"></div>
+        <div class="a num" id="sAlt"></div>
+        <div class="src" id="sWindSrc"></div>
+      </div>
+      <div class="box s-chrono">
+        <div class="lbl">Chrono</div>
+        <div class="ln">OFF <span class="fill"></span></div>
+        <div class="ln">T/O <span class="fill"></span></div>
+        <div class="ln">LDG <span class="fill"></span></div>
+        <div class="ln">ON <span class="fill"></span></div>
+        <div class="ss num" id="sSunset"></div>
+      </div>
+    </div>
+    <div class="s-body">
+      <div class="box s-legs"><table class="legs" id="sLegs"></table></div>
+      <div class="box s-freq"><div class="lbl" style="margin-bottom:1mm">Frequencies</div><div id="sFreq"></div></div>
+      <div class="box s-notes">
+        <div class="pnotes" id="sNotes"></div>
+        <div class="atis"><div>ATIS</div><div>RWY</div><div>WIND</div><div>VIS</div><div>T / DP</div><div>QNH</div></div>
+        <div class="ruled"></div>
+      </div>
+    </div>
+  </div>
+  <div class="half2" id="half2"></div>
+ </div>
+</section>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   AIP DATA. Source: AIP Polska, AIRAC AMDT 12-26, effective 2026-11-26.
+   EPPO: eAIP IFR, AD 2 EPPO (2.2, 2.12, 2.18, 2.22 section 3).
+   EPPI, EPLS: eAIP VFR, AD 4 EPPI 1 and AD 4 EPLS 1 (4.9, 4.10).
+   Update every AIRAC cycle: https://ais.pansa.pl/publikacje/aip-polska/
+   ===================================================================== */
+const AIRAC = { cycle: "AMDT 12-26", effective: "2026-11-26", validUntil: "2027-01-20" };
+
+const AD = {
+  EPPO: {
+    name: "POZNAŃ/Ławica", arp: "522516N 0164935E", src: "AIP IFR AD 2 EPPO",
+    magVar: { deg: 6, year: 2024, annualMin: 8 },
+    rwys: [{ id: "10", trueBrg: 107.53 }, { id: "28", trueBrg: 287.56 }],
+    freqs: [["ATIS", "124.705"], ["DEL", "121.805"], ["GND", "124.140"], ["TWR", "119.980"],
+            ["APP", "128.925"], ["APP", "123.040"]],
+    points: {
+      D: ["DELTA",   "523012N 0164605E", "Ring road flyover above the railway"],
+      F: ["FOXTROT", "522351N 0165129E", "Football stadium"],
+      G: ["GOLF",    "522556N 0165048E", "Pale green warehouse"],
+      H: ["HOTEL",   "522630N 0164750E", "Hotel on the south end of Kierskie Lake"],
+      I: ["INDIA",   "522441N 0164737E", "Aviation radar"],
+      J: ["JULIETT", "522428N 0164333E", "Road junction Poznań-Ławica"],
+      Q: ["QUEBEC",  "523041N 0165829E", "Owińska, Spatial Orientation Park"],
+      T: ["TANGO",   "522711N 0165848E", "Koziegłowy, sewage treatment plant"],
+      U: ["UNIFORM", "522203N 0165137E", "Causeway by Nowakowskiego pond"],
+      V: ["VICTOR",  "522820N 0164726E", "NE end of Kierskie Lake"],
+      X: ["X-RAY",   "522345N 0163627E", "North end of Niepruszewskie Lake"],
+      Y: ["YANKEE",  "522753N 0165319E", "Narutowicz flyover"]
+    }
+  },
+  EPPI: {
+    name: "PIŁA", arp: "531011N 0164238E", src: "AIP VFR AD 4 EPPI",
+    freqs: [["RADIO", "122.405"]],
+    points: {
+      D: ["DELTA", "531312N 0164713E", "Bridge on Gwda river, Dobrzyca"],
+      K: ["KILO",  "530741N 0163856E", "Road intersection, Kotuń"],
+      Z: ["ZULU",  "531137N 0163900E", "Road intersection, Zawada"]
+    }
+  },
+  EPLS: {
+    name: "LESZNO", arp: "515006N 0163119E", src: "AIP VFR AD 4 EPLS",
+    freqs: [["RADIO", "120.085"]],
+    points: {
+      E: ["ECHO",     "514827N 0163859E", "Rydzyna, water reservoir"],
+      N: ["NOVEMBER", "515505N 0163413E", "Lipno, railway crossing"],
+      S: ["SIERRA",   "514448N 0163128E", "Chróścina, production facility"],
+      W: ["WHISKEY",  "515124N 0162347E", "Niechłód, palace"]
+    }
+  }
+};
+/* FIS, from AD 4 EPPI 1 section 1.2. Gdańsk is added only when EPPI is on the route. */
+const FIS = { POZNAN: ["POZNAŃ INFO", "126.300"], GDANSK: ["GDAŃSK INFO", "127.150"] };
+
+/* ---------------- helpers ---------------- */
+const $ = id => document.getElementById(id);
+const RAD = Math.PI / 180, DEG = 180 / Math.PI;
+const norm360 = a => ((a % 360) + 360) % 360;
+const pad3 = a => { const r = Math.round(norm360(a)) % 360; return r === 0 ? "360" : String(r).padStart(3, "0"); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function parseAipCoord(s) {           // "523012N 0164605E"
+  const m = s.match(/^(\d{2})(\d{2})(\d{2})([NS])\s+(\d{3})(\d{2})(\d{2})([EW])$/);
+  const lat = (+m[1] + m[2] / 60 + m[3] / 3600) * (m[4] === "S" ? -1 : 1);
+  const lon = (+m[5] + m[6] / 60 + m[7] / 3600) * (m[8] === "W" ? -1 : 1);
+  return { lat, lon };
+}
+function parseFplCoord(t) {           // "5230N01646E" or "52N016E"
+  const m = t.match(/^(\d{2})(\d{2})?([NS])(\d{3})(\d{2})?([EW])$/);
+  if (!m) return null;
+  const lat = (+m[1] + (m[2] ? m[2] / 60 : 0)) * (m[3] === "S" ? -1 : 1);
+  const lon = (+m[4] + (m[5] ? m[5] / 60 : 0)) * (m[6] === "W" ? -1 : 1);
+  return { lat, lon };
+}
+
+/* Rhumb line: the constant course you fly, and its length in NM. */
+function rhumb(a, b) {
+  const R = 3440.065;
+  const p1 = a.lat * RAD, p2 = b.lat * RAD;
+  const dp = p2 - p1;
+  let dl = (b.lon - a.lon) * RAD;
+  if (Math.abs(dl) > Math.PI) dl = dl > 0 ? -(2 * Math.PI - dl) : 2 * Math.PI + dl;
+  const dPsi = Math.log(Math.tan(Math.PI / 4 + p2 / 2) / Math.tan(Math.PI / 4 + p1 / 2));
+  const q = Math.abs(dPsi) > 1e-12 ? dp / dPsi : Math.cos(p1);
+  return { nm: Math.sqrt(dp * dp + q * q * dl * dl) * R, tc: norm360(Math.atan2(dl, dPsi) * DEG) };
+}
+
+/* Wind triangle. Course and wind are both TRUE here. Returns null if the wind is too strong. */
+function windTriangle(tc, tas, wd, ws) {
+  const ang = (wd - tc) * RAD;
+  const s = ws * Math.sin(ang) / tas;
+  if (Math.abs(s) >= 1) return null;
+  const wca = Math.asin(s) * DEG;
+  const gs = tas * Math.cos(wca * RAD) - ws * Math.cos(ang);
+  return { wca, th: norm360(tc + wca), gs };
+}
+
+/* IAS to TAS: ISA atmosphere, altitude treated as pressure altitude. */
+function iasToTas(ias, altFt, oatC) {
+  const delta = Math.pow(1 - 6.8756e-6 * altFt, 5.2559);
+  const tK = (oatC === "" || oatC == null || isNaN(oatC)) ? 288.15 - 0.0019812 * altFt : +oatC + 273.15;
+  const sigma = delta * 288.15 / tK;
+  return ias / Math.sqrt(sigma);
+}
+
+/* Sunset (NOAA style, about 1 minute accuracy). */
+function sunsetUTC(y, m, d, lat, lon) {
+  const JD = Date.UTC(y, m - 1, d, 12) / 86400000 + 2440587.5;
+  const n = Math.round(JD - 2451545.0);
+  const Js = n - lon / 360;
+  const M = norm360(357.5291 + 0.98560028 * Js);
+  const C = 1.9148 * Math.sin(M * RAD) + 0.02 * Math.sin(2 * M * RAD) + 0.0003 * Math.sin(3 * M * RAD);
+  const L = norm360(M + C + 180 + 102.9372);
+  const Jt = 2451545.0 + Js + 0.0053 * Math.sin(M * RAD) - 0.0069 * Math.sin(2 * L * RAD);
+  const dec = Math.asin(Math.sin(L * RAD) * Math.sin(23.4397 * RAD));
+  const cosw = (Math.sin(-0.833 * RAD) - Math.sin(lat * RAD) * Math.sin(dec)) / (Math.cos(lat * RAD) * Math.cos(dec));
+  if (cosw < -1 || cosw > 1) return null;
+  const w = Math.acos(cosw) * DEG;
+  return new Date((Jt + w / 360 - 2440587.5) * 86400000);
+}
+const fmtLocal = dt => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit" }).format(dt);
+
+function parseWind(s) {
+  const m = String(s).trim().match(/^(\d{1,3})\s*[\/ ]\s*(\d{1,3})$/);
+  if (!m) return null;
+  const wd = +m[1], ws = +m[2];
+  if (wd > 360) return null;
+  return { wd: wd % 360, ws };
+}
+
+/* Default variation from the EPPO AIP entry, projected to the flight date. */
+function aipVariation(dateStr) {
+  const v = AD.EPPO.magVar;
+  const yr = dateStr ? new Date(dateStr).getFullYear() + new Date(dateStr).getMonth() / 12 : new Date().getFullYear();
+  return v.deg + (yr - v.year) * v.annualMin / 60;
+}
+
+/* ---------------- state ---------------- */
+const KEY = "flightPlanner.v1";
+const todayStr = () => { const t = new Date(); return new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const DEFAULTS = {
+  callsign: "SP-SMQ", date: todayStr(), offblock: "", dep: "EPPO", dest: "EPPO",
+  route: "DCT EPPOD DCT EPPIK DCT AEPPI DCT EPPIK DCT EPPOD",
+  alt: 2000, ias: 95, wind: "270/15", windSrc: "manual", useTas: false, oat: "",
+  taf: "", notes: "", variation: 6, paper: "a4half"
+};
+let S;
+try { S = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY) || "{}")); }
+catch (e) { S = Object.assign({}, DEFAULTS); }
+S.date = S.date && S.date >= todayStr() ? S.date : todayStr();   // never open on a stale date
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+/* ---------------- route parsing ---------------- */
+function resolveToken(tok) {
+  if (AD[tok]) return { kind: "ad", icao: tok, key: tok, ...parseAipCoord(AD[tok].arp) };
+  let m = tok.match(/^A([A-Z]{4})$/);
+  if (m && AD[m[1]]) return { kind: "ad", ops: true, icao: m[1], key: m[1], ...parseAipCoord(AD[m[1]].arp) };
+  m = tok.match(/^([A-Z]{4})([A-Z])$/);
+  if (m && AD[m[1]] && AD[m[1]].points[m[2]]) {
+    const p = AD[m[1]].points[m[2]];
+    return { kind: "pt", icao: m[1], letter: m[2], name: p[0], key: tok, ...parseAipCoord(p[1]) };
+  }
+  const c = parseFplCoord(tok);
+  if (c) return { kind: "coord", key: tok, label: tok, ...c };
+  return null;
+}
+
+function buildRoute() {
+  const errors = [];
+  const dep = S.dep.toUpperCase().trim(), dest = S.dest.toUpperCase().trim();
+  if (!AD[dep]) errors.push(`Departure ${dep || "(empty)"} is not in the database.`);
+  if (!AD[dest]) errors.push(`Destination ${dest || "(empty)"} is not in the database.`);
+  const toks = S.route.toUpperCase().split(/\s+/).filter(t => t && t !== "DCT");
+  const mid = [];
+  for (const t of toks) {
+    const r = resolveToken(t);
+    if (r) mid.push(r); else errors.push(`Unknown point "${t}".`);
+  }
+  if (errors.length) return { errors };
+  const wps = [resolveToken(dep), ...mid, resolveToken(dest)];
+
+  // labels: the bare letter, like on the hand-written sheet, unless two aerodromes share it
+  const byLetter = {};
+  wps.filter(w => w.kind === "pt").forEach(w => (byLetter[w.letter] = byLetter[w.letter] || new Set()).add(w.icao));
+  wps.forEach(w => {
+    if (w.kind === "pt") w.label = byLetter[w.letter].size > 1 ? `${w.icao.slice(2)}·${w.letter}` : w.letter;
+    else if (w.kind === "ad") w.label = w.icao;
+  });
+
+  const legs = [];
+  let group = 0;
+  for (let i = 0; i < wps.length - 1; i++) {
+    const a = wps[i], b = wps[i + 1];
+    if (a.key === b.key) continue;
+    const visual = (i === 0 && b.kind === "pt" && b.icao === dep) ||
+                   (i === wps.length - 2 && a.kind === "pt" && a.icao === dest);
+    legs.push({ a, b, visual, group, ...rhumb(a, b) });
+    if (b.kind === "ad" && b.ops) group++;
+  }
+  return { errors, dep, dest, wps, legs };
+}
+
+/* ---------------- calculation ---------------- */
+function compute(route) {
+  const wind = parseWind(S.wind);
+  const variation = +S.variation || 0;
+  const tas = S.useTas ? iasToTas(+S.ias, +S.alt, S.oat) : +S.ias;
+  let n = 0, totNm = 0, totMin = 0, warn = [];
+  for (const L of route.legs) {
+    L.mc = norm360(L.tc - variation);
+    L.dist = Math.ceil(L.nm - 0.05);              // round up; 0.05 NM tolerance for coordinate rounding
+    if (L.visual) continue;
+    L.n = ++n;
+    if (!wind || !tas) { L.mh = null; L.min = null; continue; }
+    const w = windTriangle(L.tc, tas, wind.wd, wind.ws);
+    if (!w || w.gs <= 0) { L.mh = null; L.min = null; warn.push(`Leg ${L.n}: wind too strong for this speed.`); continue; }
+    L.mh = norm360(w.th - variation);
+    L.gs = w.gs;
+    L.wca = w.wca;
+    L.min = Math.max(1, Math.round(L.nm / w.gs * 60));
+    totNm += L.dist; totMin += L.min;
+  }
+  return { wind, tas, variation, totNm, totMin, warn };
+}
+
+/* ---------------- runway hint ---------------- */
+function runwayHint(dep) {
+  const txt = (S.taf || "").toUpperCase();
+  if (!txt.trim()) return null;
+  const m = txt.match(/\b(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT\b/);
+  if (!m) return { err: "No wind group (like 29010KT) found in the pasted text." };
+  const ad = AD[dep];
+  if (!ad || !ad.rwys) return { err: `No runway data for ${dep}.` };
+  const ws = +m[2], wdTxt = m[1];
+  if (wdTxt === "VRB" || ws <= 3) return { txt: `Wind ${wdTxt}/${ws} kt is light or variable. ATIS decides.`, rwy: null };
+  const wd = +wdTxt;   // TAF and METAR wind is TRUE
+  const comp = ad.rwys.map(r => ({ id: r.id, hw: ws * Math.cos((wd - r.trueBrg) * RAD), xw: Math.abs(ws * Math.sin((wd - r.trueBrg) * RAD)) }))
+                      .sort((x, y) => y.hw - x.hw);
+  const best = comp[0];
+  return { rwy: best.id, txt: `Wind ${wdTxt}/${ws} kt${m[3] ? " G" + m[3] : ""} (first wind group): RWY ${best.id} likely, headwind ${Math.round(best.hw)} kt, crosswind ${Math.round(best.xw)} kt. ATIS decides.` };
+}
+
+/* ---------------- model wind (Open-Meteo) ---------------- */
+async function fetchModelWind() {
+  const route = buildRoute();
+  const msg = $("windMsg");
+  if (route.errors.length) { msg.className = "msg err"; msg.textContent = "Fix the route first."; return; }
+  const pts = route.legs.filter(l => !l.visual).flatMap(l => [l.a, l.b]);
+  const use = pts.length ? pts : route.wps;
+  const lat = use.reduce((s, p) => s + p.lat, 0) / use.length;
+  const lon = use.reduce((s, p) => s + p.lon, 0) / use.length;
+
+  const local = new Date(`${S.date}T${S.offblock || new Date().toTimeString().slice(0, 5)}:00`);
+  local.setMinutes(local.getMinutes() + 30);           // aim at mid-flight
+  const utcDate = local.toISOString().slice(0, 10);
+  const utcHour = Math.round(local.getUTCHours() + local.getUTCMinutes() / 60) % 24;
+
+  const levels = [1000, 975, 950, 925, 900, 850, 800];
+  const vars = levels.flatMap(l => [`wind_speed_${l}hPa`, `wind_direction_${l}hPa`, `geopotential_height_${l}hPa`]);
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
+              `&hourly=${vars.join(",")}&wind_speed_unit=kn&timezone=UTC&start_date=${utcDate}&end_date=${utcDate}`;
+  msg.className = "msg"; msg.textContent = "Fetching...";
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = await res.json();
+    const idx = j.hourly.time.findIndex(t => +t.slice(11, 13) === utcHour);
+    if (idx < 0) throw new Error("no data for that hour");
+    const altM = +S.alt * 0.3048;
+    const lv = levels.map(l => ({
+      h: j.hourly[`geopotential_height_${l}hPa`][idx],
+      u: -j.hourly[`wind_speed_${l}hPa`][idx] * Math.sin(j.hourly[`wind_direction_${l}hPa`][idx] * RAD),
+      v: -j.hourly[`wind_speed_${l}hPa`][idx] * Math.cos(j.hourly[`wind_direction_${l}hPa`][idx] * RAD)
+    })).filter(x => x.h != null && !isNaN(x.u)).sort((a, b) => a.h - b.h);
+    let u, v;
+    if (altM <= lv[0].h) ({ u, v } = lv[0]);
+    else if (altM >= lv[lv.length - 1].h) ({ u, v } = lv[lv.length - 1]);
+    else {
+      const k = lv.findIndex(x => x.h >= altM);
+      const lo = lv[k - 1], hi = lv[k], f = (altM - lo.h) / (hi.h - lo.h);
+      u = lo.u + f * (hi.u - lo.u); v = lo.v + f * (hi.v - lo.v);
+    }
+    const ws = Math.sqrt(u * u + v * v);
+    const wd = norm360(Math.atan2(-u, -v) * DEG);
+    const wdR = Math.round(wd / 10) * 10 || 360, wsR = Math.round(ws);
+    S.wind = `${pad3(wdR) === "000" ? "360" : pad3(wdR)}/${wsR}`;
+    S.windSrc = `model ${utcDate.slice(5)} ${String(utcHour).padStart(2, "0")}Z`;
+    $("wind").value = S.wind;
+    msg.className = "msg ok";
+    msg.textContent = `Model wind ${Math.round(wd)}°/${ws.toFixed(1)} kt at ${S.alt} ft, ${utcDate} ${String(utcHour).padStart(2, "0")}:00Z, ` +
+                      `${lat.toFixed(2)}N ${lon.toFixed(2)}E. Rounded to ${S.wind}. Model data, not an official forecast: compare with IMGW.`;
+    save(); render();
+  } catch (e) {
+    msg.className = "msg err";
+    msg.textContent = `Could not get model wind (${e.message}). Enter the wind by hand.`;
+  }
+}
+
+/* ---------------- render ---------------- */
+function render() {
+  const route = buildRoute();
+  const rm = $("routeMsg");
+  // AIRAC
+  const expired = S.date > AIRAC.validUntil;
+  const b = $("airacBadge");
+  b.textContent = expired ? `AIRAC ${AIRAC.cycle} EXPIRED ${AIRAC.validUntil}: update the points` : `AIRAC ${AIRAC.cycle} · valid to ${AIRAC.validUntil}`;
+  b.className = "badge" + (expired ? " bad" : "");
+
+  const aipVar = aipVariation(S.date);
+  $("varHint").textContent = `AIP EPPO AD 2.2: 6°E (2024), +8' per year, so ${aipVar.toFixed(1)}°E on the flight date. The tool subtracts east variation: MC = TC − var.`;
+
+  $("sCs").textContent = S.callsign.toUpperCase();
+  $("sDate").textContent = S.date ? new Date(S.date + "T12:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "";
+  $("sNotes").textContent = S.notes;
+  $("lnkTaf").href = `https://aviationweather.gov/api/data/taf?ids=${encodeURIComponent(S.dep)}&format=raw`;
+  $("lnkMetar").href = `https://aviationweather.gov/api/data/metar?ids=${encodeURIComponent(S.dep)}&format=raw&hours=2`;
+
+  if (route.errors.length) {
+    rm.className = "msg err"; rm.innerHTML = route.errors.map(esc).join("<br>");
+    $("sLegs").innerHTML = ""; $("sRoute").innerHTML = ""; $("sFreq").innerHTML = "";
+    return;
+  }
+  const c = compute(route);
+  const rh = runwayHint(route.dep);
+  rm.className = c.warn.length ? "msg warn" : "msg ok";
+  rm.innerHTML = c.warn.length ? c.warn.map(esc).join("<br>")
+    : `${route.legs.filter(l => !l.visual).length} legs computed · ${c.totNm} NM · ${c.totMin} min${c.wind ? "" : " · enter a wind for headings"}`;
+  const rmsg = $("rwyMsg");
+  if (rh) { rmsg.className = rh.err ? "msg err" : "msg"; rmsg.textContent = rh.err || rh.txt; } else { rmsg.className = ""; rmsg.textContent = ""; }
+
+  // route line with MC over each computed arrow
+  let html = "";
+  route.legs.forEach((L, i) => {
+    if (i === 0) html += `<span class="wp">${esc(L.a.label)}</span>`;
+    html += `<span class="ar"><span class="mc">${L.visual ? "" : pad3(L.mc)}</span><span class="ln">→</span></span><span class="wp">${esc(L.b.label)}</span>`;
+  });
+  $("sRoute").innerHTML = html;
+  $("sRouteSub").textContent = `${S.alt} ft · ${S.useTas ? "TAS " + Math.round(c.tas) : "IAS " + S.ias} kt · var ${(+S.variation).toFixed(1).replace(/\.0$/, "")}°E · ${c.totNm} NM · ${c.totMin} min`;
+
+  // wind box
+  const svg = $("sArrow");
+  if (c.wind) {
+    const to = norm360(c.wind.wd + 180);
+    svg.innerHTML = `<circle r="46" fill="none" stroke="#bbb" stroke-width="1.5"/>
+      <text y="-36" text-anchor="middle" font-size="12" fill="#777">N</text>
+      <g transform="rotate(${to})"><line x1="0" y1="34" x2="0" y2="-26" stroke="#111" stroke-width="6"/>
+      <polygon points="0,-40 -13,-18 13,-18" fill="#111"/></g>`;
+    $("sWind").textContent = `${pad3(c.wind.wd) === "000" ? "360" : pad3(c.wind.wd)}° / ${c.wind.ws}`;
+  } else { svg.innerHTML = ""; $("sWind").textContent = "wind ?"; }
+  $("sAlt").textContent = `${S.alt} ft · true`;
+  $("sWindSrc").textContent = S.windSrc === "manual" ? "entered by hand" : S.windSrc;
+
+  // sunset at departure aerodrome
+  const [y, mo, d] = S.date.split("-").map(Number);
+  const depP = route.wps[0];
+  const ss = sunsetUTC(y, mo, d, depP.lat, depP.lon);
+  $("sSunset").textContent = ss ? `SUNSET ${fmtLocal(ss)}` : "";
+
+  // legs table
+  const spd = S.useTas ? "TAS" : "IAS";
+  let t = `<tr><th>#</th><th class="l">Leg</th><th>MC</th><th>MH</th><th>${spd}</th><th>NM</th><th>GS</th><th>Min</th></tr>`;
+  let lastGroup = 0;
+  route.legs.forEach(L => {
+    const grp = L.group !== lastGroup ? " grp" : ""; lastGroup = L.group;
+    const legTxt = `${esc(L.a.label)} → ${esc(L.b.label)}`;
+    if (L.visual) {
+      const hint = (L.a.kind === "ad" && rh && rh.rwy) ? ` · RWY ${rh.rwy}?` : "";
+      t += `<tr class="vis${grp}"><td class="n"></td><td class="l" colspan="7">${legTxt} · visual, ATC${hint}</td></tr>`;
+      return;
+    }
+    t += `<tr class="${grp.trim()}"><td class="n">${L.n}</td><td class="l leg">${legTxt}</td>` +
+         `<td class="mc">${pad3(L.mc)}</td><td class="mh">${L.mh == null ? "-" : pad3(L.mh)}</td>` +
+         `<td class="sm">${Math.round(c.tas)}</td><td class="sm">${L.dist}</td>` +
+         `<td class="sm">${L.gs ? Math.round(L.gs) : "-"}</td><td class="t">${L.min == null ? "-" : L.min}</td></tr>`;
+  });
+  t += `<tr class="tot"><td></td><td class="l">Total, ex visual</td><td colspan="3"></td><td>${c.totNm}</td><td></td><td>${c.totMin}</td></tr>`;
+  $("sLegs").innerHTML = t;
+
+  // frequencies: departure, FIS, each aerodrome on the route, destination
+  const ads = [];
+  route.wps.forEach(w => { if (w.kind === "ad" || w.kind === "pt") { if (!ads.includes(w.icao)) ads.push(w.icao); } });
+  let f = "";
+  const block = (title, list) => `<div class="fq-ad"><div class="h">${esc(title)}</div>${list.map(([k, v]) => `<div class="fq"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>`;
+  const first = ads[0];
+  f += block(first, AD[first].freqs);
+  const fis = [FIS.POZNAN]; if (ads.includes("EPPI")) fis.push(FIS.GDANSK);
+  f += block("FIS", fis);
+  ads.slice(1).forEach(a => f += block(a, AD[a].freqs));
+  $("sFreq").innerHTML = f;
+  applyPaper();
+}
+
+/* Paper: A5 on its own, or A4 landscape holding one or two A5 copies to cut. */
+function applyPaper() {
+  const p = S.paper || "a4half";
+  $("pageCss").textContent = p === "a5" ? "@page{size:A5 portrait;margin:0}" : "@page{size:A4 landscape;margin:0}";
+  $("paperBox").className = "paper " + (p === "a5" ? "a5" : "a4");
+  $("half2").style.display = p === "a5" ? "none" : "";
+  $("half2").innerHTML = p === "a4two" ? $("sheet").outerHTML.replace(/ id="[^"]*"/g, "") : "";
+}
+
+/* ---------------- points database view ---------------- */
+function renderDb() {
+  let h = "";
+  for (const [icao, a] of Object.entries(AD)) {
+    h += `<table class="db"><tr><th colspan="3">${icao} ${esc(a.name)} · ${esc(a.src)}</th></tr>`;
+    h += `<tr><td>ARP</td><td class="num">${a.arp}</td><td></td></tr>`;
+    for (const [k, p] of Object.entries(a.points)) h += `<tr><td>${icao}${k}</td><td class="num">${p[1]}</td><td>${esc(p[0])}: ${esc(p[2])}</td></tr>`;
+    h += `<tr><td>Freq</td><td colspan="2" class="num">${a.freqs.map(x => x.join(" ")).join(" · ")}</td></tr></table>`;
+  }
+  $("dbView").innerHTML = h;
+}
+
+/* ---------------- wiring ---------------- */
+const FIELDS = ["callsign", "date", "offblock", "dep", "dest", "route", "alt", "ias", "wind", "oat", "taf", "notes", "variation"];
+FIELDS.forEach(k => {
+  const el = $(k);
+  el.value = S[k];
+  el.addEventListener("input", () => {
+    S[k] = el.value;
+    if (k === "wind") S.windSrc = "manual";
+    if (k === "dep" || k === "dest") S[k] = el.value.toUpperCase();
+    save(); render();
+  });
+});
+$("useTas").checked = S.useTas;
+$("oatWrap").style.display = S.useTas ? "" : "none";
+$("useTas").addEventListener("change", e => { S.useTas = e.target.checked; $("oatWrap").style.display = S.useTas ? "" : "none"; save(); render(); });
+$("preset").addEventListener("change", e => { if (e.target.value) { S.route = e.target.value; $("route").value = S.route; save(); render(); } e.target.value = ""; });
+$("fetchWind").addEventListener("click", fetchModelWind);
+$("paper").value = S.paper;
+$("paper").addEventListener("change", e => { S.paper = e.target.value; save(); applyPaper(); });
+$("copyRoute").addEventListener("click", async () => {
+  const txt = S.route.toUpperCase().trim().replace(/\s+/g, " ");
+  try { await navigator.clipboard.writeText(txt); $("copyRoute").textContent = "Copied"; }
+  catch (e) { $("copyRoute").textContent = "Copy failed"; }
+  setTimeout(() => $("copyRoute").textContent = "Copy route", 1500);
+});
+renderDb();
+render();
+applyPaper();
+</script>
+</body>
+</html>
